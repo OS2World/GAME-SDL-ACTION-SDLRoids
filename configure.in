@@ -32,7 +32,7 @@ CFLAGS="$CFLAGS $SDL_CFLAGS"
 LIBS="$LIBS $SDL_LIBS"
 export CFLAGS LIBS
 dnl Checks for libraries.
-AC_CHECK_LIB(SDL_mixer, Mix_OpenAudio)
+# AC_CHECK_LIB(SDL_mixer, Mix_OpenAudio)
 AC_CHECK_LIB(m, sin)
 
 dnl Checks for header files.
