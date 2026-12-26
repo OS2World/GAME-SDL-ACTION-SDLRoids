@@ -39,7 +39,12 @@ RCSID("$Id: hyperoid.c,v 1.15 2001/03/27 23:23:52 neotron Exp $");
 #include <unistd.h>
 #include <fcntl.h>
 
-#include "SDL.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+#include <SDL3/SDL.h>
+#include "sdl12_compat.h"
 #include "rand.h"
 #include "getargs.h"
 #include "misc.h"

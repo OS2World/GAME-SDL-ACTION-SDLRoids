@@ -27,7 +27,25 @@ RCSID("$Id: sdl.c,v 1.18 2001/03/27 23:23:52 neotron Exp $");
 #include <ctype.h>
 #include <stdlib.h>
 #include <math.h>
-#include <SDL.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+#include <SDL3/SDL.h>
+#include "sdl12_compat.h"
+#include "sdl3_mixer_compat.h"
+#define SDL_GetPixel roids_GetPixel
+/* SDL 1.2 input grab */
+#define SDL_GRAB_QUERY -1
+#define SDL_GRAB_OFF 0
+#define SDL_GRAB_ON 1
+static int SDL_WM_GrabInput(int mode)
+{
+  static int grab = SDL_GRAB_OFF;
+  if (mode != SDL_GRAB_QUERY)
+    grab = mode;
+  return grab;
+}
 #include <string.h>
 
 #include "misc.h"	/* for POINT */
@@ -136,29 +154,28 @@ static float joy_x = 0.0, joy_y = 0.0;
 static int *joy_button;
 float IsKeyDown(int key)
 {
-  Uint8 *keystate;
-  keystate = SDL_GetKeyState(NULL);
+  
   switch(key)
   {
-   case KEY_F1:		return keystate[SDLK_F1];
-   case KEY_TAB:	return keystate[SDLK_TAB]
+   case KEY_F1:		return SDL12_KeyDown(SDLK_F1);
+   case KEY_TAB:	return SDL12_KeyDown(SDLK_TAB)
 			  || (ARG_JSHIELD < num_buttons &&
 			      joy_button[ARG_JSHIELD]); 
-   case KEY_S:		return keystate[SDLK_s]
+   case KEY_S:		return SDL12_KeyDown(SDLK_S)
 			  || (ARG_JBOMB < num_buttons
 			      && joy_button[ARG_JBOMB]); 
-   case KEY_LEFT:	return keystate[SDLK_LEFT]
+   case KEY_LEFT:	return SDL12_KeyDown(SDLK_LEFT)
 			  ? 1 : (joy_x < 0 ? -joy_x : 0 ); 
-   case KEY_RIGHT:	return keystate[SDLK_RIGHT]
+   case KEY_RIGHT:	return SDL12_KeyDown(SDLK_RIGHT)
 			  ? 1 : (joy_x > 0 ? joy_x :0); 
-   case KEY_DOWN:	return keystate[SDLK_DOWN]
+   case KEY_DOWN:	return SDL12_KeyDown(SDLK_DOWN)
 			  ? 1 : (joy_y > 0 ? joy_y : 0 ); 
-   case KEY_UP:		return keystate[SDLK_UP]
+   case KEY_UP:		return SDL12_KeyDown(SDLK_UP)
 			  ? 1 : (joy_y < 0 ? -joy_y : 0 ); 
-   case KEY_SPACE:	return keystate[SDLK_SPACE]
+   case KEY_SPACE:	return SDL12_KeyDown(SDLK_SPACE)
 			  || (ARG_JFIRE < num_buttons
 			      && joy_button[ARG_JFIRE]);  
-   case KEY_ESC:	return keystate[SDLK_ESCAPE]; 
+   case KEY_ESC:	return SDL12_KeyDown(SDLK_ESCAPE); 
    default:
     return 0;
   }
@@ -196,9 +213,9 @@ void (*fast_putpixel)(Uint16 x, Uint16 y, Uint32 pixel);
 inline static void _sdl_drawpixel(int x, int y, int r, int g, int b)
 {
   Uint8 *bits, bpp;
-  Uint32 pixel = SDL_MapRGB(screen->format, r, g, b);
+  Uint32 pixel = SDL_MapSurfaceRGB(screen, r, g, b);
   /*  printf("Drawing %dx%d in %d,%d,%d\n", x, y, r, g, b); */
-  bpp = screen->format->BytesPerPixel;
+  bpp = SDL_BYTESPERPIXEL(screen->format);
   bits = ((Uint8 *)screen->pixels)+y*screen->pitch+x*bpp;
 
   /* Set the pixel */
@@ -213,12 +230,12 @@ inline static void _sdl_drawpixel(int x, int y, int r, int g, int b)
    case 3: { /* Format/endian independent */
      Uint8 r, g, b;
 
-     r = (pixel>>screen->format->Rshift)&0xFF;
-     g = (pixel>>screen->format->Gshift)&0xFF;
-     b = (pixel>>screen->format->Bshift)&0xFF;
-     *((bits)+screen->format->Rshift/8) = r; 
-     *((bits)+screen->format->Gshift/8) = g;
-     *((bits)+screen->format->Bshift/8) = b;
+     r = (pixel>>SDL_GetPixelFormatDetails(screen->format)->Rshift)&0xFF;
+     g = (pixel>>SDL_GetPixelFormatDetails(screen->format)->Gshift)&0xFF;
+     b = (pixel>>SDL_GetPixelFormatDetails(screen->format)->Bshift)&0xFF;
+     *((bits)+SDL_GetPixelFormatDetails(screen->format)->Rshift/8) = r; 
+     *((bits)+SDL_GetPixelFormatDetails(screen->format)->Gshift/8) = g;
+     *((bits)+SDL_GetPixelFormatDetails(screen->format)->Bshift/8) = b;
    }
    break;
    case 4:
@@ -397,24 +414,24 @@ int SDL_GetPixel (SDL_Surface *f, Uint32 x, Uint32 y,
 
   pp += (f->pitch * y);
 
-  pp += (x * f->format->BytesPerPixel);
+  pp += (x * SDL_BYTESPERPIXEL(f->format));
 
   /* we do not lock the surface here, it would be inefficient XXX */
   /* this reads the pixel as though it was a big-endian integer XXX */
   /* I'm trying to avoid reading part the end of the pixel data by
    * using a data-type that's larger than the pixels */
-  for (n = 0, pixel = 0; n < f->format->BytesPerPixel; ++n, ++pp)
+  for (n = 0, pixel = 0; n < SDL_BYTESPERPIXEL(f->format); ++n, ++pp)
   {
 #if SDL_BYTEORDER == SDL_LIL_ENDIAN
     pixel >>= 8;
-    pixel |= *pp << (f->format->BitsPerPixel - 8);
+    pixel |= *pp << (SDL_BITSPERPIXEL(f->format) - 8);
 #else
     pixel |= *pp;
     pixel <<= 8;
 #endif
   }
 
-  SDL_GetRGB(pixel, f->format, r, g, b);
+  SDL_GetRGB(pixel, SDL_GetPixelFormatDetails(f->format), SDL_GetSurfacePalette(f), r, g, b);
   return 0;
 }
 
@@ -500,7 +517,7 @@ int SDL_FastScaleBlit(SDL_Surface *src, SDL_Rect *sr,
       g = (Uint8) gs;
       b = (Uint8) bs;
 
-      (*fast_putpixel)(tx, ty, SDL_MapRGB(screen->format, r, g, b));
+      (*fast_putpixel)(tx, ty, SDL_MapSurfaceRGB(screen, r, g, b));
     }
   }
 
@@ -689,22 +706,22 @@ int bmp2surface(int num)
      (loaded = SDL_LoadBMP(datafilename(DATADIR, gfxname[num]))) ||
      (loaded = SDL_LoadBMP(datafilename(bindir, gfxname[num])))) {
     /* Ugly hack to set the "transparent" color to black :-) */
-    if(loaded->format->BytesPerPixel == 1) {
-      for(i = 0; i < loaded->format->palette->ncolors; i++)
+    if(SDL_GetSurfacePalette(loaded) != NULL) {
+      for(i = 0; i < SDL_GetSurfacePalette(loaded)->ncolors; i++)
       {
 	/* Make the "transparent" color black... */
-	if(loaded->format->palette->colors[i].r == 255 &&
-	   loaded->format->palette->colors[i].g == 0   &&
-	   loaded->format->palette->colors[i].b == 255) {
-	  loaded->format->palette->colors[i].r =
-	    loaded->format->palette->colors[i].g = 
-	    loaded->format->palette->colors[i].b = 0;
+	if(SDL_GetSurfacePalette(loaded)->colors[i].r == 255 &&
+	   SDL_GetSurfacePalette(loaded)->colors[i].g == 0   &&
+	   SDL_GetSurfacePalette(loaded)->colors[i].b == 255) {
+	  SDL_GetSurfacePalette(loaded)->colors[i].r =
+	    SDL_GetSurfacePalette(loaded)->colors[i].g = 
+	    SDL_GetSurfacePalette(loaded)->colors[i].b = 0;
 	  break;
 	}
       }
     }
     converted = SDL_DisplayFormat(loaded);
-    SDL_FreeSurface(loaded);
+    SDL_DestroySurface(loaded);
     bitmaps[num] = converted;
     return 1;
   } else {
@@ -733,15 +750,15 @@ void init_colours(int *palrgb)
     R = ((palrgb[current_color*3  ]<<8)|palrgb[current_color*3  ]);
     G = ((palrgb[current_color*3+1]<<8)|palrgb[current_color*3+1]);
     B = ((palrgb[current_color*3+2]<<8)|palrgb[current_color*3+2]); 
-    if ( screen->format->palette ) {
+    if ( 0 ) {
       clut[current_color].r = R;
       clut[current_color].g = G;
       clut[current_color].b = B;
     }
-    colors[current_color] = SDL_MapRGB(screen->format, R, G, B);
+    colors[current_color] = SDL_MapSurfaceRGB(screen, R, G, B);
   }
-  if ( screen->format->palette ) {
-    SDL_SetColors(screen, clut, 0, 16);
+  if ( 0 ) {
+    (void)clut;
   }  
 }
 
@@ -803,44 +820,32 @@ void init_graphics(int *palrgb)
   video_flags |= SDL_ASYNCBLIT;
   video_flags |= SDL_RESIZABLE;
   
-  if ( SDL_Init(SDL_INIT_VIDEO|SDL_INIT_AUDIO|SDL_INIT_JOYSTICK) < 0 ) {
+  if (!SDL_Init(SDL_INIT_VIDEO|SDL_INIT_AUDIO|SDL_INIT_JOYSTICK)) {
     fprintf(stderr,
 	    "Couldn't initialize SDL: %s\n", SDL_GetError());
     exit(1);
   }
   atexit(SDL_Quit);
   if(ARG_FSCRN) {
-    SDL_ShowCursor(0);
+    SDL_HideCursor();
   }
   /* Print information about the joysticks */
-  if(SDL_NumJoysticks()) {
-    printf("There are %d joysticks attached\n", SDL_NumJoysticks());
-    for ( i=0; i<SDL_NumJoysticks(); ++i ) {
-      const char *name;
-      name = SDL_JoystickName(i);
-      printf("Joystick %d = %s",i,name ? name : "Unknown Joystick");
-      if(ARG_JLIST == 0 && i == ARG_JOYNUM) {
-	joystick = SDL_JoystickOpen(i );
-	if(joystick == NULL) {
-	  printf(" (failed to open)\n");
-	} else{ 
-	  printf(" (opened)\n");
+  {
+    int count = 0;
+    SDL_JoystickID *ids = SDL_GetJoysticks(&count);
+    if(count > 0 && ARG_JOYNUM >= 0 && ARG_JOYNUM < count) {
+      joystick = SDL_OpenJoystick(ids[ARG_JOYNUM]);
+      if(joystick != NULL) {
+	joy_button = calloc(num_buttons = SDL_GetNumJoystickButtons(joystick), sizeof(int));
+	if(ARG_JFIRE >= num_buttons || ARG_JSHIELD >= num_buttons || ARG_JBOMB >= num_buttons) {
+	  fprintf(stderr, "Selected joystick button out of range (0-%d)\n", num_buttons-1);
+	  exit(1);
 	}
-      } else {
-	printf("\n");
       }
     }
-    if(joystick != NULL) {
-      joy_button = calloc(num_buttons = SDL_JoystickNumButtons(joystick), sizeof(int));
-      if(ARG_JFIRE >= num_buttons ||
-	 ARG_JSHIELD >= num_buttons ||
-	 ARG_JBOMB >= num_buttons) {
-	fprintf(stderr, "Selected joystick button out of range (0-%d)\n",
-		num_buttons-1);
-	exit(1);
-      }
-    }
+    SDL_free(ids);
     if(ARG_JLIST) {
+      printf("%d joysticks attached\n", count);
       exit(0);
     }
   }
@@ -851,7 +856,7 @@ void init_graphics(int *palrgb)
   }
   /* Initialize the display */
   screen = SDL_SetVideoMode(width, height,
-			    SDL_GetVideoInfo()->vfmt->BitsPerPixel,
+			    32,
 			    video_flags);
   if ( screen == NULL ) {
     fprintf(stderr, "Couldn't set %dx%d video mode: %s\n",width, height, 
@@ -860,7 +865,7 @@ void init_graphics(int *palrgb)
   }
 
   /* Decide which pixel drawing function to use. This is an optimization */
-  switch (screen->format->BytesPerPixel) {
+  switch (SDL_BYTESPERPIXEL(screen->format)) {
    case 1:
     fast_putpixel = fast_putpixel1;
     break;
@@ -899,7 +904,7 @@ static void Pause(int stop) {
     bPaused = 0;
     //    PrintLetters( "PAUSED", Pt, Pt, BLACK, 600 );
   }
-  SDL_PauseAudio(bPaused);
+  if (bPaused) Mix_Pause(-1); else Mix_Resume(-1);
 }
 
 void update_graphics(void)
@@ -908,79 +913,68 @@ void update_graphics(void)
   SDL_Event event;
   while ( SDL_PollEvent(&event) ) {
     switch (event.type) {
-     case SDL_ACTIVEEVENT:
-      if(event.active.state == SDL_APPACTIVE) {
-	Pause(!event.active.gain);
-      }
+     case SDL_EVENT_WINDOW_MINIMIZED:
+      Pause(1);
+      break;
+     case SDL_EVENT_WINDOW_RESTORED:
+      Pause(0);
       break;
       
-     case SDL_QUIT:
+     case SDL_EVENT_QUIT:
       SDL_Quit();
       exit(0);
-     case SDL_KEYDOWN:
-      if((event.key.keysym.sym == SDLK_RETURN &&
-	  event.key.keysym.mod & (KMOD_ALT | KMOD_META)) ||
-	 event.key.keysym.sym == SDLK_BACKSPACE) {
+     case SDL_EVENT_KEY_DOWN:
+      if((event.key.key == SDLK_RETURN &&
+	  event.key.mod & (SDL_KMOD_ALT)) ||
+	 event.key.key == SDLK_BACKSPACE) {
 	/* toggle fullscreen*/
 	if(!(screen->flags & SDL_FULLSCREEN)) {
 	  /* currently windowed. */
-	  SDL_ShowCursor(0);
+	  SDL_HideCursor();
 	  SDL_WM_GrabInput(SDL_GRAB_ON);
 	}
 	if(SDL_WM_ToggleFullScreen(screen)) {
 	  if(!(screen->flags & SDL_FULLSCREEN)) {
-	    SDL_ShowCursor(1);
+	    SDL_ShowCursor();
 	    SDL_WM_GrabInput(SDL_GRAB_OFF);
 	  }
 	}
-      } else if(event.key.keysym.sym == SDLK_g &&
-		event.key.keysym.mod & KMOD_CTRL) {
+      } else if(event.key.key == SDLK_G &&
+		event.key.mod & SDL_KMOD_CTRL) {
 	if(!(screen->flags & SDL_FULLSCREEN)) {
 	  if(SDL_WM_GrabInput(SDL_GRAB_QUERY) == SDL_GRAB_OFF) {
 	    if(SDL_WM_GrabInput(SDL_GRAB_ON) == SDL_GRAB_ON) {
-	      SDL_ShowCursor(0);
+	      SDL_HideCursor();
 	    }
 	  } else {
 	    if(SDL_WM_GrabInput(SDL_GRAB_OFF) == SDL_GRAB_OFF) {
-	      SDL_ShowCursor(1);
+	      SDL_ShowCursor();
 	    }
 	  }
 	}
-      } else if(event.key.keysym.sym == SDLK_z &&
-		event.key.keysym.mod & KMOD_CTRL) {
+      } else if(event.key.key == SDLK_Z &&
+		event.key.mod & SDL_KMOD_CTRL) {
 	Pause(1);
 	if(!SDL_WM_IconifyWindow()) {
 	  Pause(0); /* iconify failed */
 	}
-      } else if(event.key.keysym.sym == SDLK_PAUSE) {
+      } else if(event.key.key == SDLK_PAUSE) {
 	Pause(!bPaused);
-      } else if(event.key.keysym.sym == SDLK_DOWN ||
-		event.key.keysym.sym == SDLK_UP)
+      } else if(event.key.key == SDLK_DOWN ||
+		event.key.key == SDLK_UP)
       {
 	loopsam(PTHRUST_CHANNEL,PTHRUST_SAMPLE);
       } 
 
       break;
-     case SDL_KEYUP:
-      if(event.key.keysym.sym == SDLK_DOWN ||
-	 event.key.keysym.sym == SDLK_UP)
+     case SDL_EVENT_KEY_UP:
+      if(event.key.key == SDLK_DOWN ||
+	 event.key.key == SDLK_UP)
       {
 	loopsam(PTHRUST_CHANNEL,-1);
       } 
       break;
-     case SDL_VIDEORESIZE: 
-      screen = SDL_SetVideoMode(event.resize.w, 
-				event.resize.h,
-				screen->format->BitsPerPixel,
-				screen->flags);
-      width = event.resize.w;
-      height = event.resize.h;
-      /* Draw the boundary box, calculate offsets etc */
-      draw_boundary_box();
-      /* Force redraw of the score display */
-      force_score_redraw=1;
-      break;    
-     case SDL_JOYAXISMOTION:
+          case SDL_EVENT_JOYSTICK_AXIS_MOTION:
       if(event.jaxis.value > 5000 || event.jaxis.value < -5000)
 	value = event.jaxis.value / 32767.0;
       else
@@ -992,11 +986,11 @@ void update_graphics(void)
       }
       
       break;
-     case SDL_JOYBUTTONDOWN:
+     case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
       if(joystick != NULL)
 	joy_button[event.jbutton.button] = 1;
       break;
-     case SDL_JOYBUTTONUP:
+     case SDL_EVENT_JOYSTICK_BUTTON_UP:
       if(joystick != NULL)
 	joy_button[event.jbutton.button] = 0;
       break;
@@ -1015,11 +1009,11 @@ void exit_graphics(void)
 {
   int i;
   for(i = 0; i < NUM_BITMAPS; i++)
-    SDL_FreeSurface(bitmaps[i]);
-  SDL_FreeSurface(screen);
+    SDL_DestroySurface(bitmaps[i]);
+  SDL_DestroySurface(screen);
   free(colortable.colors);
   if(joystick != NULL) {
-    SDL_JoystickClose(joystick);
+    SDL_CloseJoystick(joystick);
     free(joy_button);
   }
 }

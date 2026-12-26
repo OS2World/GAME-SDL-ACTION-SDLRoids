@@ -1,0 +1,23 @@
+# Makefile.os2 -- SDLRoids for ArcaOS/OS2 with SDL3
+SHELL    = sh
+CC       = gcc
+SDL3DIR ?= ../../LIBs/LIB-SDL3
+CFLAGS   = -O2 -Wall -mstackrealign -I. -DDATADIR=\".\" -I$(SDL3DIR)/sdl3/include -I$(SDL3DIR)/addons/mixer/include
+LDFLAGS  = -Zomf -Zhigh-mem -Zmap
+LIBS     = $(SDL3DIR)/addons/out/sdl3mix.a $(SDL3DIR)/package/out/sdl3.a -lm
+
+OBJS = sdl.obj sdlsound.obj hyperoid.obj roidsupp.obj getargs.obj petopt.obj rand.obj sdl12_compat.obj sdl3_mixer_compat.obj
+
+all: sdlroids.exe dlls
+
+dlls:
+	cp $(SDL3DIR)/sdl3.dll $(SDL3DIR)/addons/sdl3mix.dll .
+
+sdlroids.exe: $(OBJS) sdlroids.def
+	$(CC) $(LDFLAGS) -o $@ $(OBJS) $(LIBS) sdlroids.def
+
+%.obj: %.c
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+clean:
+	rm -f $(OBJS) sdlroids.exe sdlroids.map

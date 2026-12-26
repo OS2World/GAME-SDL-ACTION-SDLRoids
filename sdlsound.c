@@ -21,20 +21,21 @@
  */
 
 #include "config.h"
+#include <stdio.h>
 RCSID("$Id: sdlsound.c,v 1.10 2001/03/24 04:04:06 neotron Exp $");
 
-#include "SDL_audio.h"
+#include <SDL3/SDL.h>
 #include "sdlsound.h"
 #include "misc.h"
 #include "roidsupp.h"
 
 #ifdef HAVE_LIBSDL_MIXER
 # ifdef HAVE_SDL_MIXER_H
-#  include "SDL_mixer.h"
+#  include "sdl3_mixer_compat.h"
 #  define USE_SDL_MIXER
 # else
 #  ifdef HAVE_SDL_SDL_MIXER_H
-#   include "SDL/SDL_mixer.h"
+#   include "sdl3_mixer_compat.h"
 #   define USE_SDL_MIXER
 #  endif
 # endif
@@ -138,7 +139,7 @@ void init_sound(void)
   SDL_AudioSpec wanted;
   /* Set the audio format */
   wanted.freq = 8000;
-  wanted.format = AUDIO_U8;
+  wanted.format = SDL_AUDIO_U8;
   wanted.channels = 1;    /* 1 = mono, 2 = stereo */
   wanted.samples = 1024;  /* Good low-latency value for callback */
   wanted.callback = play_audio;
@@ -193,7 +194,7 @@ void exit_sound()
   if(!use_audio) return;
 
   for(f = 0; f < NUM_SAMPLES; f++)
-    SDL_FreeWAV(samples[f].data);
+    SDL_free(samples[f].data);
 }
 
 #else /*USE_SDL_MIXER */
@@ -220,7 +221,7 @@ void init_sound(void)
 
   /* Set the audio format */
   audio_rate = 8000;
-  audio_format = AUDIO_S16;
+  audio_format = SDL_AUDIO_S16LE;
   audio_channels = 2;    /* 1 = mono, 2 = stereo */
 
   if (Mix_OpenAudio(audio_rate, audio_format, audio_channels, 256) < 0) {
